@@ -892,7 +892,7 @@ class Component extends DCLogic {
     sortKey: 'date', sortDir: -1, dataset: 'requests',
     // every load starts with district boundaries only — nothing is persisted, so
     // this is what the map always opens as
-    lyr: { smd: true, reqs: false, closed: false, adopted: false, parks: false, events: false, cans: false, trees: false, queue: false, plans: false, corr: false },
+    lyr: { smd: true, reqs: true, closed: false, adopted: false, parks: true, events: false, cans: false, trees: false, queue: false, plans: false, corr: false },
     sec: { balance: true, news: true, subareas: true, metrics: true, filters: true },
     sbiOpen: null, subOpen: null, methodOpen: false,
     // on a phone the panel would cover much of the map on first load, so it
@@ -1623,12 +1623,22 @@ class Component extends DCLogic {
     const hit = this.NAME_ALIAS.filter(x => x.name.test(n) && (!x.addr || x.addr.test(a)))[0];
     return hit ? hit.as : (n || 'Park');
   }
+  // Parks just past the ANC 1A line that neighbors use. Shown on the map and in the list, with no district.
+  // DC lists the park that replaced Justice Park, and its garden, as one quarter-acre site.
+  NEARBY_PARKS = [
+    { re: /^euclid street garden$/i, layer: 'dpr', name: 'Euclid Street Park & Community Garden', addr: '1410-1412 Euclid St NW', type: 'Park and community garden', src: 'DPR',
+      note: 'Quarter-acre park with a 40-plot community garden. It replaced the old Justice Park across the street, now the Justice Park Apartments. Just outside ANC 1A.' },
+    { re: /^meridian hill park$/i, layer: 'nps', name: 'Meridian Hill Park', addr: '16th St NW between Euclid & W St NW', type: 'National park', src: 'NPS',
+      note: 'Also known as Malcolm X Park. A National Park Service property, not a District park. Just outside ANC 1A.' }
+  ];
   async loadPlaces() {
     const out = [];
-    const [parks, facil, dogs] = await Promise.all([
+    const [parks, facil, dogs, nps] = await Promise.all([
       this.pageQuery(this.REC(9), '1=1', 'NAME,ADDRESS,USE_TYPE,WARD,BENCHES,PLYGRD,TOTLOT,DRINKFOUNT,LNDSCPBED,VSTRSHCAN,COMMGAR,OBJECTID', 1).catch(() => []),
       this.pageQuery(this.REC(4), '1=1', 'NAME,ADDRESS,USE_TYPE,WEB_URL,PHONE,OBJECTID', 1).catch(() => []),
-      this.pageQuery(this.REC(2), '1=1', 'NAME,ADDRESS,SIZE_,OBJECTID', 1).catch(() => [])
+      this.pageQuery(this.REC(2), '1=1', 'NAME,ADDRESS,SIZE_,OBJECTID', 1).catch(() => []),
+      // by name, not by area: it lies outside the ANC 1A box pageQuery searches
+      this.q(this.REC(10), { where: "NAME='Meridian Hill Park'", outFields: 'NAME,ADDRESS,OBJECTID', returnGeometry: 'true', outSR: '4326', f: 'geojson' }).then(j => j.features || []).catch(() => [])
     ]);
     parks.forEach((f, i) => {
       const p = f.properties || {};
@@ -1639,6 +1649,8 @@ class Component extends DCLogic {
         acres = (turf.area(f) / 4046.86);
       } catch (e) {}
       const smd = ctr ? this.smdAt(ctr.lat, ctr.lng) : null;
+      // DC still lists the old Justice Park at 1421 Euclid St NW, which is now apartments.
+      if (/^justice park$/i.test(p.NAME || '') && ctr && ctr.lat > 38.9236) return;
       if (!smd) return;
       out.push({
         kind: 'place', id: 'p' + (p.OBJECTID || i), name: this.placeName(p.NAME, p.ADDRESS), addr: p.ADDRESS || '',
@@ -1648,6 +1660,13 @@ class Component extends DCLogic {
           p.LNDSCPBED > 0 ? 'Landscape beds' : null, p.VSTRSHCAN > 0 ? p.VSTRSHCAN + ' trash cans' : null,
           p.DRINKFOUNT > 0 ? 'Water fountain' : null, p.COMMGAR > 0 ? 'Community garden' : null].filter(Boolean)
       });
+    });
+    this.NEARBY_PARKS.forEach((n, i) => {
+      const f = (n.layer === 'nps' ? nps : parks).filter(x => n.re.test(String((x.properties || {}).NAME || '')))[0];
+      if (!f) return;
+      let c = null, acres = null;
+      try { c = turf.centroid(f).geometry.coordinates; acres = turf.area(f) / 4046.86; } catch (e) { return; }
+      out.push({ kind: 'place', id: 'n' + i, name: n.name, addr: n.addr, type: n.type, acres, feature: f, lat: c[1], lng: c[0], smd: null, outside: true, src: n.src, note: n.note, amen: [] });
     });
     const add = (f, i, type, extra) => {
       const p = f.properties || {};
@@ -2255,6 +2274,7 @@ class Component extends DCLogic {
   // plaza polygon, which a park can stand inside), falling back to the district
   // list while the corridor blocks are still loading
   placeSubarea(p) {
+    if (p && p.outside) return null;
     if (!p) return null;
     const lat = p.lat, lng = p.lng;
     const ids = Object.keys(this.CORRIDORS).filter(k => this.corrOf(k));
@@ -4172,7 +4192,7 @@ class Component extends DCLogic {
       out.title = d.name;
       const priv = /privat|parks & people|parks and people/i.test(String(d.src || '') + ' ' + String(d.note || ''));
       out.accent = priv ? '#6c777d' : '#2f7d44';
-      out.tags = [{ text: d.type, bg: 'var(--green-t)', color: 'var(--green-d)' }, { text: d.smd || '—', bg: '#eff4ec', color: 'var(--ink)' }];
+      out.tags = [{ text: d.type, bg: 'var(--green-t)', color: 'var(--green-d)' }, { text: d.smd || (d.outside ? 'Outside ANC 1A' : '—'), bg: '#eff4ec', color: 'var(--ink)' }];
       if (priv) out.tags.push({ text: 'Privately operated', bg: '#eff4ec', color: 'var(--ink)' });
       const own = this.placeSubarea(d);
       out.rows = [R('Address', d.addr), R('Type', d.type),
@@ -4342,7 +4362,7 @@ class Component extends DCLogic {
     if (ds === 'requests') rowsSrc = scoped.map(r => ({ o: r, smd: r.smd, cat: this.catName(r.cat), type: r.type, status: r.status, date: this.reqTime(r), dateText: this.fmtDate(r.addedRaw), address: r.address, open: r.open }));
     else if (ds === 'adopted') rowsSrc = adoptedScoped.map(a => ({ o: a, smd: a.smd, group: a.group, block: a.block, sign: a.sign || '—', km: (a.km * 0.621371).toFixed(2) + ' mi' }));
     else if (ds === 'events') rowsSrc = eventsScoped.map(e => ({ o: e, smd: e.smd, date: e.when ? new Date(e.when).getTime() : 0, dateText: e.when ? this.fmtDate(e.when) : '—', group: e.groupType, vols: e.vols, hours: Math.round(e.volHours), bags: e.bags, location: e.location || '—' }));
-    else rowsSrc = placesScoped.map(p => ({ o: p, smd: p.smd || '—', name: p.name, type: p.type, addr: p.addr || '—', src: p.src }));
+    else rowsSrc = placesScoped.map(p => ({ o: p, smd: p.smd || (p.outside ? 'Outside' : '—'), name: p.name, type: p.type, addr: p.addr || '—', src: p.src }));
     const key = st.sortKey, dir = st.sortDir;
     rowsSrc.sort((a, b) => {
       let av = a[key], bv = b[key];
