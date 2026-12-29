@@ -1728,7 +1728,35 @@ class Component extends DCLogic {
         note: l.note || null, sizeSf: l.sizeSf || null
       });
     }
+    await this.outlineCenter(out);
     this.setState({ places: out });
+  }
+  // DC files the community center as a point inside Girard Street Park's outline. Draw the
+  // building from its surveyed footprint and take it out of the park, so the two never overlap.
+  async outlineCenter(out) {
+    const cc = out.filter(o => /columbia heights community center/i.test(o.name) && !o.feature)[0];
+    if (!cc) return;
+    try {
+      const j = await this.q(this.BASE + '/Facility_and_Structure_WebMercator/MapServer/1/query', {
+        geometry: cc.lng + ',' + cc.lat, geometryType: 'esriGeometryPoint', inSR: '4326', spatialRel: 'esriSpatialRelIntersects',
+        outFields: 'OBJECTID', returnGeometry: 'true', outSR: '4326', f: 'geojson'
+      });
+      const b = (j.features || [])[0];
+      if (!b || !b.geometry) return;
+      const bArea = turf.area(b);
+      cc.feature = b;
+      cc.acres = bArea / 4046.86;
+      const park = out.filter(o => o.name === 'Girard Street Park' && o.feature)[0];
+      if (!park) return;
+      // cut a few meters wider than the walls, then keep the largest piece: no slivers left around the building
+      const rest = turf.difference(park.feature, turf.buffer(b, 4, { units: 'meters' }));
+      if (!rest) return;
+      const parts = turf.flatten(rest).features.sort((x, y) => turf.area(y) - turf.area(x));
+      park.acres = (turf.area(park.feature) - bArea) / 4046.86;
+      park.feature = parts[0];
+      const c = turf.centroid(parts[0]).geometry.coordinates;
+      park.lat = c[1]; park.lng = c[0];
+    } catch (e) {}
   }
 
   async loadCans() {
