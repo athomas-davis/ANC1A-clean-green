@@ -8,7 +8,7 @@
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="css/fonts.css">
 <link rel="stylesheet" href="css/leaflet.css">
-<link rel="stylesheet" href="css/app.css?v=2">
+<link rel="stylesheet" href="css/app.css?v=3">
 <script src="js/react.js"></script>
 <script src="js/react-dom.js"></script>
 <script src="js/leaflet.js"></script>
@@ -1626,8 +1626,8 @@ class Component extends DCLogic {
   // Parks just past the ANC 1A line that neighbors use. Shown on the map and in the list, with no district.
   // DC lists the park that replaced Justice Park, and its garden, as one quarter-acre site.
   NEARBY_PARKS = [
-    { re: /^euclid street garden$/i, layer: 'dpr', name: 'Euclid Street Park & Community Garden', addr: '1410-1412 Euclid St NW', type: 'Park and community garden', src: 'DPR',
-      note: 'Quarter-acre park with a 40-plot community garden. It replaced the old Justice Park across the street, now the Justice Park Apartments. Just outside ANC 1A.' },
+    { re: /^euclid street garden$/i, layer: 'dpr', name: 'Euclid Street Park & Community Garden (Justice Park)', fullLabel: true, addr: '1410-1412 Euclid St NW', type: 'Park and community garden', src: 'DPR',
+      note: 'Quarter-acre park with a 40-plot community garden. It replaced the original Justice Park across the street, now the Justice Park Apartments. Just outside ANC 1A.' },
     { re: /^meridian hill park$/i, layer: 'nps', name: 'Meridian Hill Park', addr: '16th St NW between Euclid & W St NW', type: 'National park', src: 'NPS',
       note: 'Also known as Malcolm X Park. A National Park Service property, not a District park. Just outside ANC 1A.' }
   ];
@@ -1666,7 +1666,7 @@ class Component extends DCLogic {
       if (!f) return;
       let c = null, acres = null;
       try { c = turf.centroid(f).geometry.coordinates; acres = turf.area(f) / 4046.86; } catch (e) { return; }
-      out.push({ kind: 'place', id: 'n' + i, name: n.name, addr: n.addr, type: n.type, acres, feature: f, lat: c[1], lng: c[0], smd: null, outside: true, src: n.src, note: n.note, amen: [] });
+      out.push({ kind: 'place', id: 'n' + i, name: n.name, addr: n.addr, type: n.type, acres, feature: f, lat: c[1], lng: c[0], smd: null, outside: true, fullLabel: !!n.fullLabel, src: n.src, note: n.note, amen: [] });
     });
     const add = (f, i, type, extra) => {
       const p = f.properties || {};
@@ -2855,11 +2855,11 @@ class Component extends DCLogic {
     // name is dropped rather than printed on top of one already placed.
     const placed = [];
     try { (this.state.lyr.corr ? this._corrClaim || [] : []).forEach(b => { const q = this.map.containerPointToLayerPoint([(b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2]); placed.push({ x: q.x, y: q.y, dy: 0, w: b.x2 - b.x1, h: b.y2 - b.y1 }); }); } catch (e) {}
-    const label = (lat, lng, text, below) => {
+    const label = (lat, lng, text, below, full) => {
       if (zoom < 14 || !this.map) return;
       let pt = null;
       try { pt = this.map.latLngToLayerPoint([lat, lng]); } catch (e) { return; }
-      const short = this.shortLabel(text);
+      const short = full ? text : this.shortLabel(text);
       const box = this.labelBox(short);
       const dy = below ? box.h / 2 + 6 : 0;
       const hit = placed.some(q =>
@@ -2868,7 +2868,7 @@ class Component extends DCLogic {
       if (hit) return;
       placed.push({ x: pt.x, y: pt.y, dy, w: box.w, h: box.h });
       this.parkLayer.addLayer(this.L.marker([lat, lng], {
-        icon: this.L.divIcon({ className: 'ch-plbl' + (below ? ' ch-plbl-b' : ''), html: '<span>' + short + '</span>', iconSize: null }),
+        icon: this.L.divIcon({ className: 'ch-plbl' + (below ? ' ch-plbl-b' : '') + (full ? ' ch-plbl-full' : ''), html: '<span>' + short + '</span>', iconSize: null }),
         interactive: false, keyboard: false
       }));
     };
@@ -2891,7 +2891,7 @@ class Component extends DCLogic {
         this.parkLayer.addLayer(poly);
         this._parkPolys.push({ place: p, poly });
         const c = this.parkLabelPoint(p);
-        if (c) label(c[0], c[1], p.name, false);
+        if (c) label(c[0], c[1], p.name, false, p.fullLabel);
       } else if (p.lat && p.lng) {
         // the community center stands inside Girard Street Park; its mark is
         // shifted off the park's own label so the two read as two places
@@ -2942,7 +2942,7 @@ class Component extends DCLogic {
     if (!this._lblCtx) return { w: this.LBL_MAX, h: 24 };
     this._lblCtx.font = '700 12.5px Overpass, Arial, sans-serif';
     const w = this._lblCtx.measureText(String(text || '')).width;
-    return { w: Math.min(w, this.LBL_MAX), h: w > this.LBL_MAX ? 31 : 16 };
+    return { w: Math.min(w, this.LBL_MAX), h: w > this.LBL_MAX * 2 ? 46 : w > this.LBL_MAX ? 31 : 16 };
   }
   shortLabel(name) {
     let s = String(name || '').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s*[·,].*$/, '')
@@ -4355,7 +4355,7 @@ class Component extends DCLogic {
       requests: [['smd', 'SMD', '74px'], ['cat', 'Category', '20%'], ['type', 'Request', '24%'], ['status', 'Status', '92px'], ['date', 'Reported', '104px'], ['address', 'Address', 'auto']],
       adopted: [['smd', 'SMD', '74px'], ['group', 'Adopting group', '30%'], ['block', 'Adopted block', 'auto'], ['sign', 'Name on sign', '22%'], ['km', 'Length', '96px']],
       events: [['smd', 'SMD', '74px'], ['date', 'Date', '104px'], ['group', 'Group type', '20%'], ['vols', 'Volunteers', '104px'], ['hours', 'Hours given', '104px'], ['bags', 'Bags', '84px'], ['location', 'Location', 'auto']],
-      places: [['smd', 'SMD', '74px'], ['name', 'Public space', '28%'], ['type', 'Type', '15%'], ['addr', 'Address', 'auto'], ['src', 'Agency lead', '20%']]
+      places: [['smd', 'SMD', '96px'], ['name', 'Public space', '36%'], ['type', 'Type', '17%'], ['addr', 'Address', 'auto'], ['src', 'Agency lead', '20%']]
     };
     const cols = COLS[ds];
     let rowsSrc;
