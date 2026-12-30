@@ -243,6 +243,7 @@
         <div style="display:flex; justify-content:space-between; font-size:14.5px; font-weight:700; color:var(--mute); margin-top:5px;">
           <span style="color:var(--green-d);">Volunteer capital</span><span style="color:var(--accent-d);">Agency service load</span>
         </div>
+        <p style="font-size:16px; line-height:1.5; margin:12px 0 0;"><strong>What’s behind {{ hl.balText }}:</strong> volunteers have {{ hl.adoptedText }}, {{ hl.eventsText }} and {{ hl.hoursText }} on record. Neighbors made {{ hl.reqs }} cleanup requests in the last 90 days, and {{ hl.open }} are still open.{{ hl.balWhy }} The percentage compares those two records. It does not measure how much work agencies did.</p>
         <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:1px; margin-top:14px; background:var(--line); border:1px solid var(--line);">
           <div style="background:var(--white); padding:9px 10px;"><div style="font-size:21px; font-weight:800; color:var(--green-d);">{{ hl.hours }}</div><div class="lab" style="margin-top:2px;">Volunteer hours</div></div>
           <div style="background:var(--white); padding:9px 10px;"><div style="font-size:21px; font-weight:800; color:var(--green-d);">{{ hl.adopted }}</div><div class="lab" style="margin-top:2px;">Adopted blocks, {{ hl.adoptMi }} miles</div></div>
@@ -1367,11 +1368,13 @@ class Component extends DCLogic {
       if (g && g.type === 'Point') { lng = g.coordinates[0]; lat = g.coordinates[1]; }
       lat = lat ?? p.LATITUDE; lng = lng ?? p.LONGITUDE;
       const statusRaw = String(p.SERVICEORDERSTATUS || p.STATUS_CODE || '').toUpperCase();
-      const open = !p.RESOLUTIONDATE && !/CLOS|COMPLET|RESOLV/.test(statusRaw);
+      // canceled and duplicate requests are not waiting on anyone
+      const off = /CANCEL/.test(statusRaw) ? 'Canceled' : /DUPLICATE/.test(statusRaw) ? 'Duplicate' : '';
+      const open = !off && !p.RESOLUTIONDATE && !/CLOS|COMPLET|RESOLV/.test(statusRaw);
       const code = p.SERVICECODEDESCRIPTION || 'Service request';
       return {
         kind: 'req', id: p.SERVICEREQUESTID || ('r' + i), type: code, cat: this.catOf(code),
-        desc: p.DETAILS || '', statusRaw, open, status: open ? 'Open' : 'Closed',
+        desc: p.DETAILS || '', statusRaw, open, status: off || (open ? 'Open' : 'Closed'),
         addedRaw: p.ADDDATE, resolvedRaw: p.RESOLUTIONDATE, dueRaw: p.SERVICEDUEDATE,
         agency: p.ORGANIZATIONACRONYM || null, priority: p.PRIORITY || null,
         address: p.STREETADDRESS || '—', calls: p.SERVICECALLCOUNT,
@@ -4295,6 +4298,8 @@ class Component extends DCLogic {
       agencyBar: avgBal === null ? '100%' : Math.round(100 - avgBal) + '%',
       hours: this.fmtN(Math.round(volHours)), vols: this.fmtN(vols), bags: this.fmtN(bags),
       events: this.fmtN(eventsScoped.length), adopted: this.fmtN(adoptedScoped.length), adoptMi: adoptMi.toFixed(1),
+      adoptedText: this.plural(adoptedScoped.length, 'adopted block'), eventsText: this.plural(eventsScoped.length, 'logged cleanup'), hoursText: this.plural(Math.round(volHours), 'volunteer hour'),
+      balWhy: adoptedScoped.length && !eventsScoped.length ? ' With no cleanups logged, the volunteer share comes entirely from adopted blocks.' : '',
       reqs: this.fmtN(scoped.length), open: this.fmtN(openN),
       medDays: medDays === null ? '—' : Math.round(medDays) + ' days',
       perHundred: perHundred === null ? '—' : perHundred.toFixed(1),
