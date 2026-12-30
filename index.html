@@ -2358,7 +2358,7 @@ class Component extends DCLogic {
     return {
       '1A01': { name: 'Jaspal Bhatia', role: 'Treasurer', phone: '(202) 656-5202' },
       '1A02': { name: 'Dieter Lehmann Morales', role: 'Vice Chair', phone: '(202) 780-7198' },
-      '1A03': { name: 'Carlo Perri', role: '', phone: '(202) 539-7303' },
+      '1A03': { name: '', role: '', phone: '', vacant: 'until noon on January 2' },
       '1A04': { name: 'Jeremy Sherman', role: 'Chairperson', phone: '(443) 218-2298' },
       '1A05': { name: 'Christine Miller', role: '', phone: '(202) 573-8579' },
       '1A06': { name: 'Anthony Thomas-Davis', role: '', phone: '(202) 855-8550' },
@@ -2380,12 +2380,17 @@ class Component extends DCLogic {
   commissioner(id) {
     const key = String(id || '').toUpperCase();
     const base = this.ROSTER()[key] || { name: '', role: '', phone: '' };
+    // an empty seat: say so, and send mail to the whole commission instead
+    if (base.vacant) return {
+      comName: 'Vacant ' + base.vacant, comVacant: true, comRole: '', hasRole: false,
+      comEmail: '1A@anc.dc.gov', comMailto: 'mailto:1A@anc.dc.gov', comPhone: '', hasPhone: false, comTel: '', hasCom: true, comSrc: 'anc1a.org'
+    };
     const s = (this.state.smds || []).find(x => x.id === id);
     const p = (s && s.feature && s.feature.properties) || {};
     const gisName = this.fld(p, ['COMMISSIONER', 'COMMISSIONER_NAME', 'ANC_COMMISSIONER', 'NAME_FULL', 'FULLNAME', 'MEMBER']);
     const gisEmail = this.fld(p, ['EMAIL', 'E_MAIL', 'COMMISSIONER_EMAIL', 'CONTACT_EMAIL']);
     const gisPhone = this.fld(p, ['PHONE', 'TELEPHONE', 'PHONE_NUMBER', 'CONTACT_PHONE']);
-    const name = (gisName && String(gisName).trim()) || base.name;
+    const name = (gisName && !/vacan/i.test(gisName) && String(gisName).trim()) || base.name;
     const email = (gisEmail && String(gisEmail).trim()) || (key ? key + '@anc.dc.gov' : '');
     const phone = (gisPhone && String(gisPhone).trim()) || base.phone;
     return {
@@ -3701,7 +3706,7 @@ class Component extends DCLogic {
   verifyCleanup = (id) => {
     const list = this.state.cleanups.map(c => c.id !== id ? c : Object.assign({}, c, {
       verified: true, verifiedAt: Date.now(),
-      verifiedBy: (this.commissioner(c.smd) || {}).comName || 'ANC 1A'
+      verifiedBy: (w => (!w.comVacant && w.comName) || 'ANC 1A')(this.commissioner(c.smd) || {})
     }));
     this.saveCleanups(list);
   };
@@ -3977,7 +3982,8 @@ class Component extends DCLogic {
     }
     if (r.notes) { L.push(''); L.push('NOTES'); L.push('  ' + r.notes); }
     L.push('');
-    L.push('Routed to ' + r.comName + ' (' + r.comEmail + '), Commissioner ' + (r.smd || '—') + '.');
+    L.push(r.comVacant ? 'Routed to ANC 1A (' + r.comEmail + '). The ' + r.smd + ' seat is ' + r.comName.replace(/^V/, 'v') + '.'
+      : 'Routed to ' + r.comName + ' (' + r.comEmail + '), Commissioner ' + (r.smd || '—') + '.');
     L.push('Submitted through the Columbia Heights Clean & Green dashboard under the');
     L.push('Columbia Heights Neighborhood Cleanup Strategy (R26-0037, Exhibit A).');
     return L.join('\n');
