@@ -439,7 +439,7 @@
 <section class="sec" id="watch" style="padding-bottom:62px"><div class="wrap"><div class="head"><div><h2 class="big">Cleanup news</h2><p class="lead">{{ newsCount }} of cleanups in Columbia Heights, from city data, the news and neighbors.</p></div></div>
 <div class="g2 r"><div>            <div style="font-size:15.5px; line-height:1.45; color:var(--mute); margin-top:10px; padding-top:9px; border-top:1px solid var(--line);">{{ newsNote }}</div>
             <sc-if value="{{ newsEmpty }}" hint-placeholder-val="{{ false }}">
-              <div style="margin-top:10px; border:1px solid var(--line); background:var(--panel); padding:10px 11px; font-size:16px; line-height:1.5; color:var(--ink);">Nothing to show yet. Open Data DC has been checked and holds no logged cleanups for this scope, the open web index is unreachable from a browser, and no mentions have been logged. Use the watch links below and paste anything you find into the box.</div>
+              <div style="margin-top:10px; border:1px solid var(--line); background:var(--panel); padding:10px 11px; font-size:16px; line-height:1.5; color:var(--ink);">No cleanups are on record here yet. Use the watch links below and paste anything you find into the box.</div>
             </sc-if>            <div style="display:flex; flex-direction:column; margin-top:12px;">
               <sc-for list="{{ newsItems }}" as="n" hint-placeholder-count="4">
                 <div style="padding:10px 0; border-bottom:1px solid var(--line);">
@@ -462,8 +462,7 @@
                 </div>
               </sc-for>
             </div>
-</div><div class="card">            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding-bottom:9px; border-bottom:1px solid var(--line);">
-              <div style="font-size:15.5px; font-weight:600; color:var(--mute);">{{ newsChecked }}, {{ newsPoll }}</div>
+</div><div class="card">            <div style="display:flex; align-items:center; justify-content:flex-end; gap:10px; flex-wrap:wrap; padding-bottom:9px; border-bottom:1px solid var(--line);">
               <button sc-camel-on-click="{{ checkNews }}" class="btn s">Check now</button>
             </div>
             <div style="display:flex; flex-direction:column; gap:3px; padding:9px 0; border-bottom:1px solid var(--line); font-size:15.5px; font-weight:600;">
